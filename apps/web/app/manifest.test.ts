@@ -17,6 +17,11 @@ function launch(cookies: Record<string, string>, host = "www.multica.ai") {
 
 describe("web app manifest", () => {
 
+  it("does not pin installed app chrome to a fixed light or dark color", () => {
+    expect(manifest()).not.toHaveProperty("theme_color");
+    expect(manifest()).not.toHaveProperty("background_color");
+  });
+
   it("does not launch at the root path", () => {
     // The official marketing hosts keep "/" on the public site even for a
     // signed-in session, so an installed app pointed there opens the landing

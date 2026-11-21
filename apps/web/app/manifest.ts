@@ -22,11 +22,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: PWA_START_URL,
     scope: "/",
     display: "standalone",
-    // Splash-screen colours. The runtime status bar is driven by the
-    // per-scheme `<meta name="theme-color">` pair in app/layout.tsx, which the
-    // manifest cannot express — these are the pre-launch fallback only.
-    background_color: "#ffffff",
-    theme_color: "#ffffff",
+    // Leave install-time colors unset so Android can use its default chrome.
+    // The page supplies system-dependent theme-color metadata in layout.tsx.
     categories: ["productivity"],
     icons: [
       {
