@@ -1,43 +1,40 @@
 "use client";
 import { useCallback, useEffect, useRef } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { docCommentsOptions, docDetailOptions } from "@multica/core/docs";
 import { useAuthStore } from "@multica/core/auth";
 import { useWorkspaceId } from "@multica/core/hooks";
 import { useWorkspacePaths } from "@multica/core/paths";
 import { useWS } from "@multica/core/realtime";
-import { useNavigation } from "../../navigation";
+import { useWarmRoute } from "../../navigation";
 import { findDocSession, liveEditingOff, prefetchDocLive } from "./doc-live-session";
 
 /** A pointer passing over a list is not heading for every row in it. */
 const HOVER_INTENT_MS = 80;
 
-let docPageWarmed = false;
-
 /**
- * Prefetches one doc's route once per session when the browser is idle. On
- * web the doc page's code is shared by every doc but only requested after a
- * doc's route payload arrives, which put a whole round trip in front of the
- * first doc opened; warming it here leaves each open with just its payload.
- * Desktop bundles its routes and has no route prefetch, so this is a no-op.
+ * Prefetches what the doc page opens with: detail, discussions, and (when live
+ * editing is available) its collab ticket and saved state.
  */
+export function prefetchDocData(
+  qc: QueryClient,
+  wsId: string,
+  docId: string,
+  options?: { collabUrl?: string | null; userId?: string },
+): void {
+  if (!wsId || !docId) return;
+  void qc.prefetchQuery(docDetailOptions(wsId, docId));
+  void qc.prefetchQuery(docCommentsOptions(wsId, docId));
+  const collabUrl = options?.collabUrl ?? "";
+  const userId = options?.userId ?? "";
+  if (!collabUrl || liveEditingOff.has(collabUrl) || findDocSession(collabUrl, docId, userId)) return;
+  prefetchDocLive(collabUrl, docId, userId).catch(() => undefined);
+}
+
+/** Loads the doc page's code before the first doc is opened (see `useWarmRoute`). */
 export function useWarmDocPage(docId: string | undefined) {
-  const { prefetch } = useNavigation();
   const p = useWorkspacePaths();
-  const href = docId ? p.docDetail(docId) : null;
-  useEffect(() => {
-    if (!href || !prefetch || docPageWarmed) return;
-    const warm = () => {
-      docPageWarmed = true;
-      prefetch(href);
-    };
-    if (typeof window.requestIdleCallback === "function") {
-      const id = window.requestIdleCallback(warm, { timeout: 3000 });
-      return () => window.cancelIdleCallback(id);
-    }
-    const timer = window.setTimeout(warm, 1500);
-    return () => window.clearTimeout(timer);
-  }, [href, prefetch]);
+  useWarmRoute("doc", docId ? p.docDetail(docId) : null);
 }
 
 /**
@@ -57,11 +54,7 @@ export function usePrefetchDoc() {
 
   const prefetch = useCallback(
     (docId: string) => {
-      void qc.prefetchQuery(docDetailOptions(wsId, docId));
-      void qc.prefetchQuery(docCommentsOptions(wsId, docId));
-      // An open or kept session already holds the doc and is kept current.
-      if (liveEditingOff.has(collabUrl) || findDocSession(collabUrl, docId, userId)) return;
-      prefetchDocLive(collabUrl, docId, userId).catch(() => undefined);
+      prefetchDocData(qc, wsId, docId, { collabUrl, userId });
     },
     [qc, wsId, collabUrl, userId],
   );
